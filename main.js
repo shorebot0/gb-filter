@@ -287,6 +287,82 @@ onload = function()
     }
 };
 
+
+// Draw the dialogue panel at the Xteink X3 output dimensions.
+function drawX3DialogueOverlay(ctx, width, height) {
+    const inputField = document.getElementById("live-gb-text");
+    const currentText = inputField ? inputField.value : "";
+    if (!currentText.trim()) return;
+
+    const baseR = filter_color_r;
+    const baseG = filter_color_g;
+    const baseB = filter_color_b;
+    const luminance = (0.2126 * baseR) + (0.7152 * baseG) + (0.0722 * baseB);
+    let colorWhite, colorBlack;
+
+    if (luminance < 0.15) {
+        colorWhite = "rgb(230, 245, 230)";
+        colorBlack = `rgb(${Math.floor(baseR * 80)}, ${Math.floor(baseG * 80)}, ${Math.floor(baseB * 80)})`;
+    } else {
+        const maxVal = Math.max(baseR, baseG, baseB, 0.01);
+        colorWhite = `rgb(${Math.floor((baseR/maxVal) * 210)}, ${Math.floor((baseG/maxVal) * 230)}, ${Math.floor((baseB/maxVal) * 190)})`;
+        colorBlack = `rgb(${Math.floor(baseR * 45)}, ${Math.floor(baseG * 55)}, ${Math.floor(baseB * 45)})`;
+    }
+
+    const boxHeight = Math.floor(height * 0.18);
+    const boxWidth = width - 16;
+    const boxX = 8;
+    const boxY = height - boxHeight - 8;
+
+    ctx.fillStyle = colorBlack;
+    ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
+    ctx.fillStyle = colorWhite;
+    ctx.fillRect(boxX + 3, boxY + 3, boxWidth - 6, boxHeight - 6);
+    ctx.strokeStyle = colorBlack;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(boxX + 6, boxY + 6, boxWidth - 12, boxHeight - 12);
+
+    ctx.fillStyle = colorBlack;
+    const fontSize = Math.floor(boxHeight * 0.22);
+    ctx.font = `bold ${fontSize}px "Press Start 2P", monospace`;
+    const maxTextWidth = boxWidth - 28;
+    const lines = [];
+    let currentLine = "";
+
+    for (let i = 0; i < currentText.length; i++) {
+        const char = currentText[i];
+        const testLine = currentLine + char;
+
+        if (ctx.measureText(testLine).width > maxTextWidth) {
+            if (char === " ") {
+                lines.push(currentLine);
+                currentLine = "";
+            } else {
+                const lastSpace = currentLine.lastIndexOf(" ");
+                if (lastSpace > 0) {
+                    lines.push(currentLine.substring(0, lastSpace));
+                    currentLine = currentLine.substring(lastSpace + 1) + char;
+                } else {
+                    lines.push(currentLine);
+                    currentLine = char;
+                }
+            }
+        } else {
+            currentLine = testLine;
+        }
+    }
+    lines.push(currentLine);
+
+    ctx.textBaseline = "top";
+    const paddingOffset = Math.floor(boxHeight * 0.18);
+    const lineGapDistance = Math.floor(boxHeight * 0.24);
+    const upperLineY = boxY + paddingOffset;
+    const lowerLineY = upperLineY + fontSize + lineGapDistance;
+
+    if (lines[0]) ctx.fillText(lines[0].trim(), boxX + 14, upperLineY);
+    if (lines[1]) ctx.fillText(lines[1].trim(), boxX + 14, lowerLineY);
+}
+
 // --- FIXED ASYNC COMBINED DOWNLOAD HANDLER ---
 window.generateDownload = function(linkElement, event) {
     // Stop the default browser action immediately so we can compile asynchronously
@@ -309,13 +385,13 @@ window.generateDownload = function(linkElement, event) {
         compositionCanvas.width = webglCanvas.width;
         compositionCanvas.height = webglCanvas.height;
         const compositionCtx = compositionCanvas.getContext("2d");
+        const x3Mode = document.form_ui.x3_output.checked;
 
         compositionCtx.drawImage(webglImageCache, 0, 0);
-        if (textCanvas) {
+        if (!x3Mode && textCanvas) {
             compositionCtx.drawImage(textCanvas, 0, 0);
         }
 
-        const x3Mode = document.form_ui.x3_output.checked;
         let exportCanvas = compositionCanvas;
 
         if (x3Mode) {
@@ -349,6 +425,9 @@ window.generateDownload = function(linkElement, event) {
                 sourceX, sourceY, sourceWidth, sourceHeight,
                 0, 0, targetWidth, targetHeight
             );
+
+            // Redraw the dialogue panel at the target width so it is not cropped.
+            drawX3DialogueOverlay(exportCtx, targetWidth, targetHeight);
         }
 
         // Download the composed image using the selected output dimensions.
