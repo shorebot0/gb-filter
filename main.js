@@ -361,3 +361,4 @@ window.generateDownload = function(linkElement, event) {
         temporaryLink.click();
         document.body.removeChild(temporaryLink);
     };
+};
