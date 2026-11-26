@@ -304,26 +304,60 @@ window.generateDownload = function(linkElement, event) {
     webglImageCache.src = lastWebGLDataURL;
     
     webglImageCache.onload = function() {
-        // Create our temporary composition canvas inside the safe async lifecycle
-        const exportCanvas = document.createElement("canvas");
-        exportCanvas.width = webglCanvas.width;
-        exportCanvas.height = webglCanvas.height;
-        const ctx = exportCanvas.getContext("2d");
+        // Compose the original preview first so the dialogue overlay is included.
+        const compositionCanvas = document.createElement("canvas");
+        compositionCanvas.width = webglCanvas.width;
+        compositionCanvas.height = webglCanvas.height;
+        const compositionCtx = compositionCanvas.getContext("2d");
 
-        // 1. Draw the game filter background image
-        ctx.drawImage(webglImageCache, 0, 0);
-
-        // 2. Overlay the dialogue panel canvas
+        compositionCtx.drawImage(webglImageCache, 0, 0);
         if (textCanvas) {
-            ctx.drawImage(textCanvas, 0, 0);
+            compositionCtx.drawImage(textCanvas, 0, 0);
         }
 
-        // 3. Generate a temporary download link element and trigger a program click
+        const x3Mode = document.form_ui.x3_output.checked;
+        let exportCanvas = compositionCanvas;
+
+        if (x3Mode) {
+            // Center-crop to the Xteink X3's 2:3 portrait aspect ratio.
+            const targetWidth = 528;
+            const targetHeight = 792;
+            const targetAspect = targetWidth / targetHeight;
+            const sourceAspect = compositionCanvas.width / compositionCanvas.height;
+
+            let sourceX = 0;
+            let sourceY = 0;
+            let sourceWidth = compositionCanvas.width;
+            let sourceHeight = compositionCanvas.height;
+
+            if (sourceAspect > targetAspect) {
+                sourceWidth = compositionCanvas.height * targetAspect;
+                sourceX = (compositionCanvas.width - sourceWidth) / 2;
+            } else if (sourceAspect < targetAspect) {
+                sourceHeight = compositionCanvas.width / targetAspect;
+                sourceY = (compositionCanvas.height - sourceHeight) / 2;
+            }
+
+            exportCanvas = document.createElement("canvas");
+            exportCanvas.width = targetWidth;
+            exportCanvas.height = targetHeight;
+            const exportCtx = exportCanvas.getContext("2d");
+            exportCtx.imageSmoothingEnabled = true;
+            exportCtx.imageSmoothingQuality = "high";
+            exportCtx.drawImage(
+                compositionCanvas,
+                sourceX, sourceY, sourceWidth, sourceHeight,
+                0, 0, targetWidth, targetHeight
+            );
+        }
+
+        // Download the composed image using the selected output dimensions.
         const temporaryLink = document.createElement("a");
-        temporaryLink.download = linkElement.download || "gameboy-snapshot.png";
+        temporaryLink.download = x3Mode
+            ? (linkElement.download || "gameboy_snapshot.png").replace(/\.png$/i, "") + "_x3.png"
+            : (linkElement.download || "gameboy-snapshot.png");
         temporaryLink.href = exportCanvas.toDataURL("image/png");
         document.body.appendChild(temporaryLink);
         temporaryLink.click();
         document.body.removeChild(temporaryLink);
     };
-};
